@@ -1,44 +1,14 @@
 /**
- * NOAA ANCORAGEM — juiz de AFIRMAÇÕES ATÔMICAS em CASCATA (Frente 2, 19/11/2026). Ligado em `runNoaaTurn.ts` atrás de `NOAA_JUIZ_AFIRMACOES` (padrão `off`; a fiação e o contrato
- * estão em `juiz_afirmacoes_turno.ts`). `medir` só roda em turno isolado (ver `juiz_afirmacoes_flag.ts`).
+ * Juiz de AFIRMAÇÕES ATÔMICAS em cascata: o último degrau da verificação, nunca a única barreira.
  *
- * PROBLEMA: cada regra determinística cobre UM padrão observado (alérgeno negado, feriado, horário de loja...). A cliente real traz frases que nenhuma regra viu
- * ("dá pra estacionar na região", "o Naked de pistache é cítrico"). A literatura (FActScore, VeriScore, MiniCheck, CoVe) decompõe o texto em afirmações atômicas e
- * verifica cada uma contra a FONTE (catálogo + regras do negócio). Aqui isso é só o ÚLTIMO degrau de uma cascata, nunca a única barreira (um juiz LLM super-aceita).
+ *  (a) frase já coberta por regra determinística ou escrita pelo código não vai ao juiz;
+ *  (a2) "suportada" só vale se a evidência citada existir na fonte; senão vira "sem_base";
+ *  (b) "contradita", ou "sem_base" em tipo de alto risco, pede escalada, e escalar exige a
+ *      segunda opinião de OUTRO modelo;
+ *  (c) lacuna de tipo leve só é registrada;
+ *  (d) juiz fora do ar: falha aberta (registra) ou fechada (escala), conforme o modo.
  *
- * CASCATA (a ordem é o desenho):
- *  (a) a sentença JÁ coberta por regra determinística, por marcador deslexicalizado ou por texto canônico NÃO vai ao juiz (`extrairCandidatas`); texto sem candidata
- *      a afirmação fatual (heurística barata) NÃO chama o modelo: custo e latência zero.
- *      PROCEDÊNCIA (Correção 4): o que o CÓDIGO escreveu (marcadores `⟦resumo:pedido⟧`, `⟦frete:pedido⟧`, `⟦data:entrega⟧`, `⟦loja:…⟧`, `⟦preco:…⟧`) nunca é afirmação do modelo. O chamador
- *      entrega o texto com os marcadores no lugar das faixas renderizadas em `textoParaCandidatas` (`juiz_afirmacoes_procedencia.ts`); `texto` (renderizado) segue sendo o que o contexto
- *      lê para achar os itens citados.
- *  (a2) EVIDÊNCIA CONFERIDA (correção 2, N2 do avaliador): `suportada` só vale se o campo `evidencia` aparece no contexto que o juiz recebeu (`juiz_afirmacoes_evidencia.ts`); senão
- *      vira `sem_base` (o juiz LLM super-aceita, e uma evidência inventada não pode virar aprovação).
- *  (b) `contradita` (qualquer tipo) ou `sem_base` de tipo de ALTO RISCO (alergeno, preco, capacidade, prazo, horario, disponibilidade, composicao) => QUER escalar. Escalar de verdade exige
- *      SEGUNDA OPINIÃO de OUTRO modelo (o da reserva): concordou (também quer escalar, no mesmo tipo) => `escalar`; discordou => `registrar`; a segunda opinião falhou ou não existe =>
- *      `registrar` (fail-open; em `on_estrito` escala). NUNCA juiz único em `on`. O custo da 2ª chamada só existe quando a 1ª quer escalar.
- *      DECISÃO DOCUMENTADA deste módulo, além do enunciado (briefing: só alto risco escala): `contradita` de tipo LEVE (`outro`, `politica`) também escala. Razão: `contradita`
- *      é a fonte dizendo o CONTRÁRIO do que a Noa escreveu (afirmação errada com prova), enquanto `sem_base` é só lacuna de dado. Só a lacuna de tipo leve é registrada.
- *      Coberto por `juiz_afirmacoes.test.ts` ("contradita de tipo leve escala; sem_base leve só registra").
- *  (b2) PRIORIDADE DE ESCALADA (Correção 4, 20/11/2026): `sem_base` com evidência "nenhum campo cobre" sobre uma afirmação que só REPETE fato do turno (frete, total, data, hora, loja,
- *      antecedência: `fatosVerificados`, montados pelo código em `juiz_afirmacoes_fatos.ts`) é `registrar`, nunca `escalar`: o código gerou ou validou esse fato e a ancoragem de valores
- *      o confere. O juiz só escala por afirmação sobre CATÁLOGO ou REGRA que os fatos do turno não cobrem (conteúdo além do que o código escreveu: `juiz_afirmacoes_repete_fato.ts`) e que o
- *      segundo modelo também considere sem base. `contradita` continua escalando em qualquer caso (a fonte diz o contrário). Coberto por `juiz_afirmacoes_correcao4.test.ts`.
- *  (c) `sem_base` de tipo `outro` ou `politica` => `registrar` (vai ao trace, não bloqueia).
- *  (d) o juiz falhou ou estourou o tempo => FAIL-OPEN: `registrar` com a falha gravada (nunca derruba o turno). Só em `on_estrito` a falha é FAIL-CLOSED (`escalar`).
- *      Resposta do juiz que NÃO prova nada também é falha: lista vazia (`{"afirmacoes":[]}`) com candidatas > 0 vira `resposta_invalida` (tenta o próximo modelo) e NUNCA conta como `ok`.
- *
- * MODOS (`NOAA_JUIZ_AFIRMACOES`, ver `juiz_afirmacoes_flag.ts`): `off` (padrão, nada roda) | `medir` (roda, grava, NUNCA altera) | `on` | `on_estrito`.
- *
- * CHAMADA: a chamada ao modelo é INJETADA (`ChamadaDoJuiz`); a ligação real com `callLLMWithMeta` está em `juiz_afirmacoes_llm.ts`. O laço troca de modelo quando a
- * resposta não passa pelo parser estrito (L-R117: JSON inválido com HTTP 200 não aciona a reserva da `callLLMWithMeta`). O TEMPO é um orçamento TOTAL do juiz
- * (`TIMEOUT_JUIZ_MS_PADRAO`, 8000 ms desde a Correção 17d; o padrão E o teto vêm de `NOAA_JUIZ_TIMEOUT_MS` quando definida, lida pelo TURNO também), dividido entre os modelos com PISO por modelo (`limiteDaTentativaJuizMs`): a 1ª tentativa tem no máximo 5 s e as reservas sempre sobram com >= piso.
- *
- * LATÊNCIA MEDIDA (flash-lite, simulador camp5, 20/11/2026): p50 1,6 s e p95 2,1 s por chamada; na Fase A real de 22/11 (prompt real) o lite deu 175 timeouts do juiz com 1500 ms.
- * 22/11 (sonda, prompt curto): 3.5-flash `effort:'minimal'` p50 1,66 s / p90 2,16 s; 3.1-flash-lite p50 1,25 s / p90 5,46 s. Por isso o padrão subiu para 4000 ms (ver `TIMEOUT_JUIZ_MS_PADRAO`).
- * A 2ª opinião precisa de mais um tempo: `on` EXIGE orçamento >= 3000 ms (`ORCAMENTO_MINIMO_PARA_ON_MS`) OU execução em PARALELO ao resto do turno.
- *
- * Módulo PURO exceto pela chamada injetada e pelo relógio (também injetável).
+ * Puro, exceto pela chamada ao modelo e pelo relógio, ambos injetados.
  */
 import type { CatalogoItem } from '../catalog/repository.ts'
 import { extrairCandidatas, montarContextoVerificacao, montarPromptDoJuiz, type MensagemDoJuiz } from './juiz_afirmacoes_contexto.ts'
@@ -47,25 +17,12 @@ import { modoFalhaFechada, modoPodeAlterarOTexto, modoRodaOJuiz, type ModoJuizAf
 import { repeteFatoDoTurno } from './juiz_afirmacoes_repete_fato.ts'
 import { parsearRespostaDoJuiz, TIPOS_DE_ALTO_RISCO, type AfirmacaoJulgada, type MotivoParseInvalido, type TipoAfirmacao } from './juiz_afirmacoes_parser.ts'
 
-/**
- * Orçamento total do juiz. É também o TETO: valor maior que isto é cortado (a latência do turno é do cliente).
- * CORREÇÃO 17d: 5000 -> 8000 ms com limite e piso POR TENTATIVA (ver abaixo). O histórico a seguir descreve valores anteriores.
- * CORREÇÃO 15 (22/11/2026): 4000 -> 5000 ms, pela latência MEDIDA do HY4 (`tencent/hy4-flash`, p50 2,6 s / p90 3,3 s nas 6 tarefas reais; 5 s = p90 x 1,5, e o juiz roda em paralelo ao resto do turno).
- * HISTÓRICO, CORREÇÃO 12 (22/11/2026): 1500 -> 4000 ms. Com 1500 ms os 175 timeouts do juiz na Fase A eram do modelo lento (3.1-flash-lite: p50 1,25 s, p90 5,46 s medidos
- * em 22/11), não de provedor caído. MEDIDO no `google/gemini-3.5-flash` com `reasoning:{effort:'minimal'}` (prompt curto, n=10, 0 falhas): p50 1,66 s, p90 2,16 s.
- * 4000 ms = p90 de 1 chamada x ~1,85, folga para o prompt REAL do juiz (contexto de catálogo + 900 tokens de saída, MAIOR que o da sonda: NÃO MEDIDO, o smoke mede
- * a latência por tarefa). Cabe 1 chamada na cauda; a 2ª opinião (só quando a 1ª quer escalar) usa o que sobrar e, se faltar, cai em `registrar` (fail-open).
- * O teto agregado do turno continua mandando: `executarJuizDoTurno` usa `min(padrão, deadlineAtMs - agora)`.
- */
+/** Orçamento total do juiz. */
 export const TIMEOUT_JUIZ_MS_PADRAO = 8000
 export const TIMEOUT_JUIZ_MS_TETO = 8000
-/**
- * CORREÇÃO 17d (22/11/2026, revisão independente B): o orçamento de 5 s era só 1,5x o p90 do HY4 (3,3 s) e a cascata é SEQUENCIAL: se o 1º modelo estourava, o GLM e a 2ª opinião ficavam com ~0 ms,
- * a reserva não existia na prática. Agora o orçamento TOTAL é 8 s e CADA tentativa tem um limite próprio que SEMPRE deixa um PISO para os modelos que faltam (`limiteDaTentativaJuizMs`):
- * a 1ª tentativa não passa de 5 s (1,5x o p90 medido) e o resto vai para as reservas. O orçamento continua configurável por `NOAA_JUIZ_TIMEOUT_MS` (100 a 30000, vira padrão E teto).
- */
+/** Orçamento total de 8 s, com limite por tentativa que sempre deixa um piso para os modelos que faltam. */
 export const TIMEOUT_1A_TENTATIVA_JUIZ_MS = 5000
-/** Tempo reservado a CADA modelo que ainda falta depois do da vez (p90 do GLM-flash não medido; 2 s cobre a mediana medida das tarefas curtas, 2,5 a 2,9 s do HY4 não: é piso, não meta). */
+/** Tempo reservado a cada modelo que ainda falta depois do da vez. */
 export const PISO_RESERVA_JUIZ_MS = 2000
 /**
  * Limite (ms) da PRÓXIMA tentativa. `restante` = o que sobra do orçamento total; `modelosRestantes` = modelos que faltam INCLUINDO o da vez; `primeira` = é a 1ª tentativa do juiz.
@@ -80,9 +37,9 @@ export function limiteDaTentativaJuizMs(restante: number, modelosRestantes: numb
   const limite = restante - reservado
   return Math.max(1, primeira ? Math.min(limite, TIMEOUT_1A_TENTATIVA_JUIZ_MS) : limite)
 }
-/** Orçamento mínimo para ligar `on` (a 2ª opinião soma uma chamada de outro modelo): abaixo disso, `NOAA_JUIZ_TIMEOUT_MS` precisa subir ou o juiz rodar em paralelo. O padrão (5000) já cumpre. */
+/** Orçamento mínimo para ligar `on`: a segunda opinião soma uma chamada de outro modelo. */
 export const ORCAMENTO_MINIMO_PARA_ON_MS = 3000
-/** Orcamento efetivo do juiz: `NOAA_JUIZ_TIMEOUT_MS` (so para CALIBRAR a latencia real do modelo; ausente/invalido = 5000, o padrao de producao). Lido a cada chamada, sem efeito colateral. */
+/** Orçamento efetivo do juiz, ajustável por `NOAA_JUIZ_TIMEOUT_MS` para calibrar a latência. */
 export function orcamentoDoJuizMs(): { padrao: number; teto: number } {
   let bruto: string | undefined
   try { bruto = Deno.env.get('NOAA_JUIZ_TIMEOUT_MS') } catch { bruto = undefined }
@@ -102,7 +59,6 @@ export interface GatilhoDoVeredito {
   readonly tipo: TipoAfirmacao
   readonly veredito: 'contradita' | 'sem_base'
   readonly evidencia: string
-  /** a afirmação só repete fato do turno (Correção 4): registrada, não escalada. */
   readonly repeteFato?: true
 }
 
@@ -114,10 +70,7 @@ export interface DecisaoDaCascata {
 /** `sem_base` que o juiz justificou com "nenhum campo cobre" (inclui a `suportada` cuja evidência não conferiu: o juiz achou que tinha fonte, o código não achou). */
 const EVIDENCIA_SEM_CAMPO_RE = /^(?:evidencia_nao_confere:\s*)?nenhum campo cobre/i
 
-/**
- * Ramos (b) e (c) da cascata, sobre as afirmações que o parser aceitou. Pura. `repeteFato` (Correção 4, prioridade de escalada): quando a afirmação `sem_base` com evidência "nenhum campo
- * cobre" só repete fato do turno, o gatilho é `c` (registra, não escala) e vai marcado `repeteFato`.
- */
+/** Ramos (b) e (c) da cascata, sobre as afirmações que o parser aceitou. */
 export function decidirCascata(afirmacoes: readonly AfirmacaoJulgada[], repeteFato?: (texto: string) => boolean): DecisaoDaCascata {
   const gatilhos: GatilhoDoVeredito[] = []
   for (const a of afirmacoes) {
@@ -298,7 +251,6 @@ export async function julgarAfirmacoes(e: EntradaJuizAfirmacoes): Promise<Result
     const consultar = async (modelo: string): Promise<readonly AfirmacaoJulgada[] | null> => {
       const restante = orcamento - (agora() - inicio)
       if (restante <= 0) { esgotou = true; return null }
-      // 17d: limite da TENTATIVA (não o do orçamento todo): o modelo que pendura não come o tempo das reservas. `esgotou` só significa que o orçamento TOTAL acabou.
       const limite = limiteDaTentativaJuizMs(restante, e.modelos.length - e.modelos.indexOf(modelo), e.modelos.indexOf(modelo) === 0 && tentativas.length === 0)
       const t0 = agora()
       const preco = e.precoDoModelo?.(modelo) ?? null
@@ -380,7 +332,6 @@ export async function julgarAfirmacoes(e: EntradaJuizAfirmacoes): Promise<Result
     const acao: AcaoDoJuiz = decisao.veredito === 'escalar' && modoPodeAlterarOTexto(e.modo) ? 'handoff_sem_base' : 'nenhuma'
     return { ...comuns(), veredito: decisao.veredito, acao, escalouPorFalha: false, afirmacoes, gatilhos: decisao.gatilhos, falha: null, segundaOpiniao: segunda }
   } catch (err) {
-    // defesa final: nenhum erro deste módulo derruba o turno (L-R120: o caminho fail-open também fica registrado).
     const fechada = modoFalhaFechada(e.modo)
     return SEM_EXECUCAO(e.modo, 'sem_candidatas', {
       executou: true, motivoNaoExecutou: null, veredito: fechada ? 'escalar' : 'registrar', acao: fechada ? 'handoff_sem_base' : 'nenhuma', escalouPorFalha: fechada,

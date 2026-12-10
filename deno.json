@@ -1,1 +1,1 @@
-{ "tasks": { "test": "deno test --no-check test/" } }
+{ "tasks": { "check": "deno check test/*.ts", "test": "deno test test/" } }

@@ -1,45 +1,48 @@
-# Juiz de afirmações: quem confere o que o LLM disse, e quem confere o juiz
+# Noa: como confiar em um agente de vendas com LLM
 
-Código do **Noa**, um agente de vendas no WhatsApp que construí (TypeScript + Deno).
+![ci](https://github.com/Ochozn/noa-juiz-de-afirmacoes/actions/workflows/ci.yml/badge.svg)
 
-## O problema
-Regra determinística cobre o erro que já se conhece. O cliente real puxa frases que regra nenhuma
-previu, e o modelo responde com confiança: composição, alérgeno, preço, prazo.
+**Noa** é um agente de vendas no WhatsApp que construí em TypeScript e Deno. O modelo entende e redige;
+o código decide estado, política e regra de negócio. Este repositório mostra duas peças da pergunta
+mais difícil: **como saber que ele está errado quando parece certo?**
 
-## A cascata
+![Arquitetura](docs/arquitetura.png)
 
-```
-resposta do agente
-   │ frases já cobertas por regra ou escritas pelo código? ──► não vão ao juiz (custo zero)
-   ▼
-juiz LLM: quebra em afirmações atômicas ──► parser estrito (JSON torto = troca de modelo)
-   ▼
-"suportada"? a evidência citada precisa EXISTIR na fonte, conferida por código
-   ▼
-quer escalar? ──► segunda opinião de OUTRO modelo ──► concordou: chama uma pessoa
-                                                  └─► discordou: só registra
-```
+## 1. Juiz de afirmações (integrado ao turno atrás de flag)
 
-## Decisões que valem a leitura
 | Decisão | Por quê |
 |---|---|
-| O juiz nunca é a única barreira | juiz LLM tende a aprovar demais |
-| Evidência conferida por código | evidência inventada não pode virar aprovação |
-| Lista vazia não é "tudo certo" | é o jeito mais fácil de um juiz distraído deixar passar |
-| Orçamento de tempo com piso por modelo | um modelo pendurado não pode comer a reserva |
-| `off`, `medir`, `on`, `on_estrito` | mede antes de agir; falha aberta ou fechada é escolha explícita |
-| Afirmação que só repete cálculo do código não escala | evita chamar gente à toa |
+| Só vai ao juiz o que nenhuma regra cobre | custo e latência zero no resto |
+| Evidência citada pelo juiz é conferida por código | evidência inventada não vira aprovação |
+| Escalar exige a opinião de um segundo modelo | nunca juiz único |
+| Lista vazia não é "tudo certo" | é o jeito mais fácil de um juiz deixar passar |
+| Orçamento de tempo com piso por modelo | um modelo pendurado não come a reserva |
+| `off`, `medir`, `on`, `on_estrito` | mede antes de agir |
 
-Base: decomposição em fatos atômicos (FActScore, VeriScore) e verificação em cascata.
+Código: [`src/ancoragem/juiz_afirmacoes.ts`](src/ancoragem/juiz_afirmacoes.ts)
+
+## 2. Simulador de usuário e pass^k
+
+![Avaliação](docs/avaliacao.png)
+
+Um LLM faz o cliente e conversa em vários turnos. Como nenhum dos dois lados é determinístico,
+uma rodada boa pode ser sorte: **pass^k** exige que todas as K repetições passem, separa instável de
+ruim e descarta como evidência a rodada com infraestrutura degradada.
+
+Código: [`src/simulador`](src/simulador)
+
+## Um turno por dentro
+![Um turno](docs/um-turno.png)
 
 ## Rodar
+    deno task check
     deno task test
 
-Não precisa de chave: o modelo é injetado.
+Sem chave de API: os modelos são injetados, e por isso cada falha pode ser encenada.
 
-## O que está aqui
-`src/ancoragem/juiz_afirmacoes*.ts` (orquestração, parser, evidência, modos e repetição de fato) é o código do
-agente, sem a nota interna de integração. `juiz_afirmacoes_contexto.ts`, `familias.ts` e `catalog/` são
-**substitutos mínimos** das partes que dependem do catálogo real. Produtos nos testes são fictícios.
-
-Desenvolvido com agentes de código sob meu desenho, critérios e verificação.
+## O que é real aqui
+- **Código do agente:** `juiz_afirmacoes*.ts` (sem o contexto) e `passk.ts`, com comentários enxugados.
+- **Reduzido para publicar:** `simulador/conversa.ts`, `juiz_afirmacoes_contexto.ts`, `familias.ts` e `catalog/`,
+  que no original dependem do catálogo e do banco.
+- Produtos e conversas dos testes são fictícios. Desenvolvido com agentes de código, sob meu desenho,
+  critérios e verificação.

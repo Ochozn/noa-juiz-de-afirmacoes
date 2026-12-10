@@ -1,15 +1,6 @@
 /**
- * NOAA ANCORAGEM — juiz de AFIRMAÇÕES ATÔMICAS (Frente 2, 19/11/2026): tipos e PARSER ESTRITO da resposta do juiz.
- *
- * O juiz (LLM barato) decompõe o texto da Noa em afirmações atômicas FATUAIS e classifica cada uma contra a fonte (catálogo + regras do negócio):
- * `suportada` | `contradita` | `sem_base`. Base científica: FActScore / VeriScore (decomposição em fatos atômicos), cascata regra -> juiz barato -> escalar
- * (pesquisa-sota-noa.md, itens 1, 4 e 5). O juiz NUNCA é a única barreira (um juiz LLM super-aceita; 14-34% de passagem indevida em benchmarks de outros domínios).
- *
- * O parser é ESTRITO de propósito: JSON ruim com HTTP 200 NÃO aciona a reserva da `callLLMWithMeta` (L-R117); quem decide trocar de modelo é o laço em
- * `juiz_afirmacoes.ts`, que só aceita uma resposta que passe por aqui. Qualquer desvio do contrato (campo ausente, tipo ou veredito desconhecido, lista que não é lista)
- * rejeita a RESPOSTA INTEIRA: aceitar "o que deu" esconderia justamente os itens que o modelo errou. Lista vazia é válida (texto sem afirmação fatual).
- *
- * Módulo PURO (sem I-O, sem LLM).
+ * Parser ESTRITO da resposta do juiz. Qualquer desvio do contrato rejeita a resposta inteira:
+ * aceitar "o que deu" esconderia justamente os itens que o modelo errou.
  */
 
 /** Tipos de afirmação. A ordem não é semântica. */

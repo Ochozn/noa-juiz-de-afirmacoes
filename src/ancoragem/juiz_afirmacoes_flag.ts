@@ -1,15 +1,6 @@
 /**
- * NOAA ANCORAGEM — flag `NOAA_JUIZ_AFIRMACOES` (Frente 2, 19/11/2026): o juiz de AFIRMAÇÕES ATÔMICAS em cascata (`juiz_afirmacoes.ts`).
- *
- * Valores:
- *  - `off`        (PADRÃO, e o destino de QUALQUER valor desconhecido, vazio ou ausente): o juiz não roda. Nenhuma chamada ao modelo, nenhum campo novo no trace.
- *  - `medir`      roda e grava o resultado no `decision_trace`; NUNCA altera o texto nem o handoff do turno. É modo de LABORATÓRIO: só roda em turno ISOLADO
- *                 (`input.isEval === true`: simulador, replay, clone da sombra). Em turno de PRODUÇÃO equivale a `off` (custaria latência e tokens sem o dono querer),
- *                 salvo a flag explícita `NOAA_JUIZ_AFIRMACOES_PROD_MEDIR=true` (ver `modoEfetivoJuizAfirmacoes`).
- *  - `on`         veredito `escalar` vira handoff com o texto canônico `handoff_sem_base`; falha do juiz é fail-OPEN (registra e entrega).
- *  - `on_estrito` como `on`, mas a falha do juiz (timeout, JSON inválido em todos os modelos) é fail-CLOSED: escala.
- *
- * Módulo PURO (sem I-O). A leitura de `Deno.env` fica no chamador, UMA vez por turno, como `lerModoNlgDelex`.
+ * Modos: off (padrão e destino de valor desconhecido), medir (grava, nunca altera),
+ * on (falha aberta) e on_estrito (falha fechada).
  */
 
 export type ModoJuizAfirmacoes = 'off' | 'medir' | 'on' | 'on_estrito'

@@ -1,12 +1,4 @@
-/**
- * NOAA ANCORAGEM — juiz de AFIRMAÇÕES ATÔMICAS, Correção 4 (20/11/2026): a afirmação só REPETE fato do turno?
- *
- * Rede determinística da PRIORIDADE DE ESCALADA (ver `juiz_afirmacoes.ts#decidirCascata`): `sem_base` ("nenhum campo cobre") sobre uma afirmação que só repete o que o código já
- * calculou ou validou neste turno (`juiz_afirmacoes_fatos.ts`: frete, total, data, hora, loja, antecedência) é REGISTRADA, nunca escalada. Arquivo separado do montador dos fatos para
- * que o juiz não carregue o grafo de módulos do pricing e da antecedência.
- *
- * Módulo PURO (sem I-O, sem LLM).
- */
+/** A afirmação só repete um fato que o código já calculou neste turno? Então registra, não escala. */
 import { palavrasDe } from './familias.ts'
 
 // ── a afirmação só repete um fato do turno? ─────────────────────────────────────────────────────────────────────

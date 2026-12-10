@@ -1,16 +1,6 @@
 /**
- * NOAA ANCORAGEM — juiz de AFIRMAÇÕES ATÔMICAS (correção 2, 20/11/2026): CONFERÊNCIA DETERMINÍSTICA DA EVIDÊNCIA (pendência N2 do avaliador).
- *
- * O juiz LLM super-aceita: "suportada" com uma evidência que ele inventou passa por verdade. O veredito `suportada` só vale quando o campo `evidencia` aponta para algo que
- * está de fato no contexto que o juiz recebeu (a FONTE): um item do catálogo CITADO ("catalogo:<slug>[.<campo>]"), uma regra numerada ("regra:<n>"), um fato já verificado
- * por código ("ja_verificado:<n>"), uma família do cardápio ("familias:<categoria>") ou um trecho da própria fonte entre aspas ou por extenso. Cortesia sem fato
- * ("sem_fato") só vale em tipo `outro`. Veredito que não é `suportada` (sem_base, contradita) não tem evidência a conferir: o problema dele é o contrário.
- *
- * O que NÃO prova: que a evidência sustenta A AFIRMAÇÃO (isso é julgamento, do modelo e da segunda opinião); prova só que a evidência EXISTE na fonte. Falso
- * positivo calculado: o juiz que cita o campo por outro nome ("catalogo:slug.precos" em vez de ".tamanhos") continua válido, porque só o slug é conferido, não o
- * nome do campo.
- *
- * Módulo PURO (sem I-O, sem LLM).
+ * Conferência determinística da evidência: um juiz LLM pode aprovar citando algo que inventou.
+ * Prova que a evidência EXISTE na fonte; se ela sustenta a afirmação continua sendo julgamento.
  */
 import { normalize } from '../catalog/repository.ts'
 import { singularizarPalavraPtBr } from '../catalog/match_tolerante.ts'
@@ -53,8 +43,6 @@ export function evidenciaConfere(a: AfirmacaoJulgada, ctx: ContextoDeEvidencia):
     if (tipo === 'ja_verificado' && numeroDe(valor) >= 1 && numeroDe(valor) <= ctx.fatos) return true
     if (tipo === 'familias' && familias.has(forma(valor.replace(/[-_]/g, ' ')))) return true
   }
-  // trecho da fonte (entre aspas ou por extenso): precisa aparecer no CORPO do contexto, nunca nos cabeçalhos de seção ("FONTE 1 - CATALOGO", "JA VERIFICADO POR CODIGO"), que
-  // o juiz também vê e que fariam "catalogo" ou "ja verificado" parecerem citação.
   const trecho = normalize(ev.replace(/^["'“”]+|["'“”]+$/g, ''))
   if (trecho.length < MIN_CHARS_DO_TRECHO || !trecho.includes(' ')) return false
   const corpo = ctx.texto.split('\n').filter((l) => !CABECALHO_DE_SECAO_RE.test(l)).join('\n')
